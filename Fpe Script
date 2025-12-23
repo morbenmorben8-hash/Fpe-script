@@ -1,0 +1,186 @@
+-- ================= Services =================
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Workspace = game:GetService("Workspace")
+local player = Players.LocalPlayer
+local Core = ReplicatedStorage:WaitForChild("Events"):WaitForChild("Core_Replication")
+
+-- ================= GUI =================
+local gui = Instance.new("ScreenGui", game.CoreGui)
+gui.Name = "AntiSuite_Nametags"
+
+local frame = Instance.new("Frame", gui)
+frame.Size = UDim2.new(0, 260, 0, 250)
+frame.Position = UDim2.new(0.5, -130, 0.5, -125)
+frame.BackgroundColor3 = Color3.fromRGB(18,18,18)
+frame.BackgroundTransparency = 0.25
+frame.Active = true
+frame.Draggable = true
+Instance.new("UICorner", frame)
+
+-- Title
+local title = Instance.new("TextLabel", frame)
+title.Size = UDim2.new(1,0,0,32)
+title.Text = "Anti Throw / Anti Hack / Nametags"
+title.Font = Enum.Font.GothamBold
+title.TextSize = 15
+title.TextColor3 = Color3.new(1,1,1)
+title.BackgroundTransparency = 1
+
+-- X Button
+local close = Instance.new("TextButton", frame)
+close.Size = UDim2.new(0,24,0,24)
+close.Position = UDim2.new(1,-28,0,4)
+close.Text = "X"
+close.Font = Enum.Font.GothamBold
+close.TextSize = 14
+close.TextColor3 = Color3.new(1,1,1)
+close.BackgroundColor3 = Color3.fromRGB(180,0,0)
+Instance.new("UICorner", close)
+
+-- Button helper
+local function button(txt, y, color)
+	local b = Instance.new("TextButton", frame)
+	b.Size = UDim2.new(1,-20,0,32)
+	b.Position = UDim2.new(0,10,0,y)
+	b.Text = txt
+	b.Font = Enum.Font.GothamBold
+	b.TextSize = 14
+	b.TextColor3 = Color3.new(1,1,1)
+	b.BackgroundColor3 = color
+	b.BackgroundTransparency = 0.15
+	Instance.new("UICorner", b)
+	return b
+end
+
+local antiThrowOn  = button("Anti Throw : ON", 40, Color3.fromRGB(0,170,0))
+local antiThrowOff = button("Anti Throw : OFF", 75, Color3.fromRGB(170,0,0))
+local antiHackBtn  = button("Anti Hack Remotes : OFF", 110, Color3.fromRGB(0,140,255))
+local nameTagsBtn  = button("Nametags", 145, Color3.fromRGB(255,90,90))
+
+-- ================= Close =================
+local hidden = false
+close.MouseButton1Click:Connect(function()
+	hidden = not hidden
+	frame.Visible = not hidden
+end)
+
+-- ================= Anti Throw =================
+local antiThrow = false
+local connections = {}
+
+local function watchPlayer(plr)
+	if plr == player then return end
+	plr.CharacterAdded:Connect(function(char)
+		local con = char.ChildRemoved:Connect(function(child)
+			if antiThrow and child:IsA("Tool") then
+				task.wait(0.05)
+				pcall(function()
+					Core:FireServer("Tools","Remove",child)
+				end)
+			end
+		end)
+		table.insert(connections, con)
+	end)
+end
+
+antiThrowOn.MouseButton1Click:Connect(function()
+	antiThrow = true
+	for _,plr in ipairs(Players:GetPlayers()) do
+		watchPlayer(plr)
+	end
+end)
+
+antiThrowOff.MouseButton1Click:Connect(function()
+	antiThrow = false
+	for _,c in ipairs(connections) do
+		pcall(function() c:Disconnect() end)
+	end
+	table.clear(connections)
+end)
+
+-- ================= Anti Hack Remotes (Hook خداعي) =================
+local antiHack = false
+do
+	local mt = getrawmetatable(game)
+	setreadonly(mt, false)
+	local old = mt.__namecall
+
+	mt.__namecall = newcclosure(function(self, ...)
+		local args = {...}
+		local method = getnamecallmethod()
+		if antiHack and method == "FireServer" and tostring(self) == "Core_Replication" then
+			error("Remote not found")
+			return
+		end
+		return old(self, ...)
+	end)
+
+	setreadonly(mt, true)
+end
+
+antiHackBtn.MouseButton1Click:Connect(function()
+	antiHack = not antiHack
+	antiHackBtn.Text = antiHack and "Anti Hack Remotes : ON" or "Anti Hack Remotes : OFF"
+end)
+
+-- ================= Nametags =================
+local blockNametagChanges = false
+
+local function setNametag(plr, role, rpName, bio)
+	local char = plr.Character
+	if not char then return end
+	local head = char:FindFirstChild("Head")
+	if not head then return end
+	local tag = head:FindFirstChild("Nametag")
+	if not tag then return end
+
+	local roleObj = tag:FindFirstChild("Role")
+	local nameObj = tag:FindFirstChild("Roleplay_Name")
+	local bioObj  = tag:FindFirstChild("Biography")
+
+	if roleObj then
+		Core:FireServer("Text","Set", roleObj, role, "Role")
+	end
+	if nameObj then
+		Core:FireServer("Text","Filter", nameObj, rpName, "Roleplay_Name")
+	end
+	if bioObj then
+		Core:FireServer("Text","Filter", bioObj, bio, "Biography")
+	end
+end
+
+nameTagsBtn.MouseButton1Click:Connect(function()
+	-- الجميع ما عداك
+	for _,plr in ipairs(Players:GetPlayers()) do
+		if plr ~= player then
+			setNametag(plr, "...", "...", "..")
+		end
+	end
+	-- أنت
+	setNametag(player, "{Owner}", "⭑We're Better⭑", "<><><>")
+	blockNametagChanges = true
+end)
+
+-- منع أي تغيير لاحق للنامتاغ (خداعي)
+do
+	local mt = getrawmetatable(game)
+	setreadonly(mt, false)
+	local old = mt.__namecall
+
+	mt.__namecall = newcclosure(function(self, ...)
+		local args = {...}
+		local method = getnamecallmethod()
+		if blockNametagChanges
+			and method == "FireServer"
+			and tostring(self) == "Core_Replication"
+			and args[1] == "Text"
+		then
+			error("Remote not found")
+			return
+		end
+		return old(self, ...)
+	end)
+
+	setreadonly(mt, true)
+end
